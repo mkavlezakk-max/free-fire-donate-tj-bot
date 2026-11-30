@@ -1,99 +1,51 @@
 import os
 import logging
-import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler,
-    MessageHandler, ContextTypes, filters
+    ContextTypes
 )
 
 logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-API_KEY = os.getenv("DCN_API_KEY")
-BASE_URL = "https://dcn.tj/api/v1/donat"
 
-async def api_get(path):
-    async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.get(
-            BASE_URL + path,
-            headers={"X-API-Key": API_KEY, "Accept": "application/json"}
-        )
-        r.raise_for_status()
-        return r.json()
-
-async def api_post(path, data):
-    async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.post(
-            BASE_URL + path,
-            headers={
-                "X-API-Key": API_KEY,
-                "Accept": "application/json",
-                "Content-Type": "application/json"
-            },
-            json=data
-        )
-        r.raise_for_status()
-        return r.json()
-
-def main_menu():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("💎 Diamonds / Пакетҳо", callback_data="diamonds")],
-        [InlineKeyboardButton("🎟 Ваучер", callback_data="voucher")],
-        [InlineKeyboardButton("📦 Заказҳои ман", callback_data="orders")]
-    ])
+def menu():
+    keyboard = [
+        [InlineKeyboardButton("💎 Алмосҳо", callback_data="diamonds")],
+        [InlineKeyboardButton("🎟 Ваучерҳо", callback_data="voucher")],
+        [InlineKeyboardButton("📦 Фармоишҳои ман", callback_data="orders")],
+        [InlineKeyboardButton("👨‍💻 Дастгирӣ", callback_data="support")]
+    ]
+    return InlineKeyboardMarkup(keyboard)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "💎 FREE FIRE DONATE TJ\n\nХуш омадед!\nХизматрасониро интихоб кунед:",
-        reply_markup=main_menu()
+        "💎 Хуш омадед ба FREE FIRE DONATE TJ 🇹🇯\n\n"
+        "Хизматрасонии лозимаро интихоб кунед:",
+        reply_markup=menu()
     )
 
-async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    await q.answer()
+async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
 
-    if q.data in ("diamonds", "voucher"):
-        context.user_data["category"] = q.data
-        try:
-            data = await api_get("/games/free-fire")
-            context.user_data["catalog"] = data
-            await q.message.reply_text(
-                "Каталог аз API гирифта шуд. "
-                "Ҳоло сохтори каталогро бояд мувофиқ созем."
-            )
-        except Exception as e:
-            logging.exception(e)
-            await q.message.reply_text(
-                "Каталог гирифта нашуд. API ё маълумоти каталогро бояд санҷем."
-            )
+    messages = {
+        "diamonds": "💎 Шумо бахши алмосҳоро интихоб кардед.",
+        "voucher": "🎟 Шумо бахши ваучерҳоро интихоб кардед.",
+        "orders": "📦 Шумо ҳоло фармоиш надоред.",
+        "support": "👨‍💻 Барои дастгирӣ ба админ муроҷиат кунед."
+    }
 
-    elif q.data == "orders":
-        await q.message.reply_text(
-            "Барои санҷидани заказҳо, версияи навбатии ботро пайваст мекунем."
-        )
-
-async def player_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.user_data.get("awaiting_id"):
-        return
-
-    context.user_data["player_id"] = update.message.text.strip()
-    context.user_data["awaiting_id"] = False
-
-    await update.message.reply_text(
-        "🆔 ID қабул шуд:\n"
-        + context.user_data["player_id"]
-        + "\n\nКаталогро баъд аз санҷиши API пайваст мекунем."
-    )
+    await query.message.reply_text(messages.get(query.data, "Интихоб қабул шуд."))
 
 def main():
-    if not BOT_TOKEN or not API_KEY:
-        raise RuntimeError("BOT_TOKEN ё DCN_API_KEY танзим нашудааст.")
+    if not BOT_TOKEN:
+        raise RuntimeError("BOT_TOKEN илова нашудааст!")
 
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(CallbackQueryHandler(menu))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, player_id))
+    app.add_handler(CallbackQueryHandler(buttons))
     app.run_polling()
 
 if __name__ == "__main__":
